@@ -245,7 +245,7 @@ class CelebADataModule(pl.LightningDataModule):
                 concept_idx = self.concept_names.index(self.odd_concept)
                 # CelebA's `attr` rows use {-1, +1}; CustomCelebA converts
                 # positive values to 1 in the returned concept vector.
-                attr_column = self._attr_idx_map[self.odd_concept]
+                attr_column = train_dataset._attr_idx_map[self.odd_concept]
                 keep_indices = (
                     train_dataset.attr[:, attr_column] <= 0
                 ).nonzero(as_tuple=True)[0]
