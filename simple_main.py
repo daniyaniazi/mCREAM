@@ -267,6 +267,18 @@ def my_main(config_path: Path) -> None:
                         "num_classes": config["hyperparameters_model2"]["num_classes"],
                         "learning_rate": config["hyperparameters"]["learning_rate"],
                     }
+                    # The normal CelebA setup initializes ResNet-18 from
+                    # ImageNet. Allow a controlled random initialization for
+                    # data-ablation experiments without changing old configs.
+                    if dataset_name == "CelebA" and "backbone_init" in config:
+                        if config["backbone_init"] not in ("random", "imagenet"):
+                            raise ValueError(
+                                "backbone_init must be 'random' or 'imagenet', got "
+                                f"{config['backbone_init']!r}"
+                            )
+                        hyperparams_model1["use_pretrained_weights"] = (
+                            config["backbone_init"] == "imagenet"
+                        )
                     model1 = model_class(**hyperparams_model1)
                 else:  # using pretrained model (Resnet)
                     checkpoint_path = Path(config["paths"]["input_model_path"])
@@ -580,6 +592,14 @@ def my_main(config_path: Path) -> None:
                 writer.writeheader()
                 writer.writerows(individual_accuracy_rows)
             print(f"Saved per-concept test accuracies: {per_concept_path}")
+
+        odd_concept_summary = getattr(dataset, "odd_concept_filter_summary", None)
+        if odd_concept_summary:
+            metrics_dir.mkdir(parents=True, exist_ok=True)
+            from pandas import DataFrame as _DataFrame
+            filter_summary_path = metrics_dir / f"{config_path.stem}_odd_concept_filter.csv"
+            _DataFrame([odd_concept_summary]).to_csv(filter_summary_path, index=False)
+            print(f"Saved odd-concept training filter summary: {filter_summary_path}")
 
         ### efficiency metrics
         if config["mode"] not in ("train_x2y", "train_c2y", "train_backbone"):

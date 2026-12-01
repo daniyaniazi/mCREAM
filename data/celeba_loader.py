@@ -1,4 +1,4 @@
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 from torchvision import transforms
 import pytorch_lightning as pl
 from typing import Any, Optional
@@ -121,6 +121,7 @@ class CelebADataModule(pl.LightningDataModule):
         return_concepts: bool = True,
         return_images: bool = True,
         masking: bool = False,
+        odd_concept: Optional[str] = None,
         **kwargs: Any,
     ):
         """
@@ -138,6 +139,9 @@ class CelebADataModule(pl.LightningDataModule):
         self.return_concepts = return_concepts
         self.return_images = return_images
         self.masking = masking
+        # Optional leave-one-positive-concept-out training condition. This
+        # affects only the training split; validation/test remain untouched.
+        self.odd_concept = odd_concept
 
         # hardcoded code for the experiments
         if (class_name in ["unfair", "fairness", "c2bm"]) and (concept_names is None):
@@ -223,7 +227,7 @@ class CelebADataModule(pl.LightningDataModule):
 
     def setup(self, stage: str) -> None:
         if stage == "fit":
-            self.train_dataset = CustomCelebA(
+            train_dataset = CustomCelebA(
                 attributes=self.concept_names,
                 class_attribute=self.class_name,
                 root=self.data_dir,
@@ -232,6 +236,35 @@ class CelebADataModule(pl.LightningDataModule):
                 return_concepts=self.return_concepts,
                 return_images=self.return_images,
             )
+            if self.odd_concept is not None:
+                if self.odd_concept not in self.concept_names:
+                    raise ValueError(
+                        f"odd_concept={self.odd_concept!r} is not in the configured "
+                        f"concept list: {self.concept_names}"
+                    )
+                concept_idx = self.concept_names.index(self.odd_concept)
+                # CelebA's `attr` rows use {-1, +1}; CustomCelebA converts
+                # positive values to 1 in the returned concept vector.
+                attr_column = self._attr_idx_map[self.odd_concept]
+                keep_indices = (
+                    train_dataset.attr[:, attr_column] <= 0
+                ).nonzero(as_tuple=True)[0]
+                removed = len(train_dataset) - len(keep_indices)
+                self.train_dataset = Subset(train_dataset, keep_indices.tolist())
+                self.odd_concept_filter_summary = {
+                    "odd_concept": self.odd_concept,
+                    "concept_index": concept_idx,
+                    "training_samples_before": len(train_dataset),
+                    "removed_positive_training_samples": removed,
+                    "training_samples_after": len(self.train_dataset),
+                }
+                print(
+                    f"Odd-concept training filter: removed {removed} positive "
+                    f"{self.odd_concept} samples; retained {len(self.train_dataset)} "
+                    "negative samples. Validation and test splits are unchanged."
+                )
+            else:
+                self.train_dataset = train_dataset
             self.val_dataset = CustomCelebA(
                 attributes=self.concept_names,
                 class_attribute=self.class_name,

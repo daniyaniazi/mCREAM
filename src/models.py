@@ -647,15 +647,15 @@ class Standard_resnet18(Template_MultiClass):
         resnet18_path: str = "./pretrained_models/resnet18.pth",
         frozen: bool = False,
         dataset: str = "CUB",
+        use_pretrained_weights: bool = True,
     ):
         super().__init__(learning_rate, num_classes)
         self.dataset = dataset
         # Load the desired ResNet model
         self.resnet = models.resnet18(pretrained=False)
 
-        state_dict = torch.load(resnet18_path)
-
-        if frozen is False:
+        if use_pretrained_weights and not frozen:
+            state_dict = torch.load(resnet18_path, map_location="cpu")
             print("\n Loading imagenet resnet18 weights")
             self.resnet.load_state_dict(state_dict)
 

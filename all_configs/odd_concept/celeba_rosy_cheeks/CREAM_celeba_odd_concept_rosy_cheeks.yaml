@@ -1,0 +1,36 @@
+mode: train_cbm
+seed: 42
+experiment_name: CREAM_celeba_odd_concept_no_positive/Rosy_Cheeks
+dataset_name: CelebA
+dataset_params:
+  batch_size: 256
+  workers: 2
+  class_name: unfair
+  # Exclude only training samples where this concept is positive.
+  # Validation and test splits retain both positive and negative examples.
+  odd_concept: Rosy_Cheeks
+model_name: Standard_CelebA
+paths:
+  default_root_dir: ./experiments/
+  metric_dir: ./last_metrics/
+  DAG_file: ./data/CelebA/final_DAG_unfair.csv
+# Start ResNet-18 with random weights. It is trained jointly with CREAM below.
+backbone_init: random
+hyperparameters_model2:
+  num_classes: 1
+  num_exogenous: 70
+  num_side_channel: 0
+  num_concepts: 7
+  masking_algorithm: zuko
+  num_hidden_layers_in_maskedmlp: 0
+  previous_model_output_size: 512
+  last_layer_mask: true
+  concept_representation: soft
+  side_dropout: false
+  dropout_prob: 0.1
+hyperparameters:
+  learning_rate: 0.001
+  lambda_weight: 1
+  frozen_model1: false
+trainer_param:
+  max_epochs: 20
