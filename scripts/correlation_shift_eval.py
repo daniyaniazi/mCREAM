@@ -328,9 +328,15 @@ def evaluate_indices(
     pair: dict[str, Any],
     concept_names: list[str],
 ) -> dict[str, float]:
+    # Lightning's percentile pass can move a module as part of Trainer setup.
+    # Use the model's actual parameter device for all batch tensors.
+    try:
+        model_device = next(model.parameters()).device
+    except StopIteration:
+        model_device = device
     loader = DataLoader(
         Subset(test_dataset, indices), batch_size=batch_size, shuffle=False,
-        num_workers=workers, pin_memory=(device.type == "cuda"),
+        num_workers=workers, pin_memory=(model_device.type == "cuda"),
     )
     proxy_idx = concept_names.index(pair["proxy"])
     target_idx = concept_names.index(pair["target"])
@@ -342,9 +348,9 @@ def evaluate_indices(
         "pair_intervention_correct": 0,
     }
     for x, concepts, y in loader:
-        x = x.to(device, non_blocking=True)
-        concepts = concepts.to(device, non_blocking=True).float()
-        y = y.to(device, non_blocking=True)
+        x = x.to(model_device, non_blocking=True)
+        concepts = concepts.to(model_device, non_blocking=True).float()
+        y = y.to(model_device, non_blocking=True)
         logits, predicted_concepts = model(x)
         bsz = len(y)
         totals["n"] += bsz
@@ -507,6 +513,9 @@ def main() -> None:
                 resolve(root, model_config["paths"]["DAG_file"]),
             )
             model.intervention_percentile_df = percentile_df
+            # Trainer.test may alter placement; restore a consistent device before
+            # the direct, non-Lightning evaluation loop.
+            model.to(device).eval()
             for pair_key, (pair, samples, edges, paired_n) in pair_plans.items():
                 pair_dir = output_dir / dataset_key / pair_key
                 conditions = {"original_test": list(range(len(test_labels))), **samples}
