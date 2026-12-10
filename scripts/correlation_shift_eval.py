@@ -371,9 +371,12 @@ def evaluate_indices(
                               ("pair", [proxy_idx, target_idx])):
             mask = torch.zeros_like(concepts, dtype=torch.bool)
             mask[:, selected] = True
-            y_int, _, _ = model.u_to_CY.forward_with_interventions(
+            intervention_output = model.u_to_CY.forward_with_interventions(
                 x=u, true_concepts=true_for_model, intervention_mask=mask
             )
+            # This project's UtoY_model returns (task_logits, concepts). Use the
+            # first result so the evaluator also tolerates compatible 3-value APIs.
+            y_int = intervention_output[0]
             totals[f"{key}_intervention_correct"] += task_correct(y_int, y, num_classes).sum().item()
 
     n = max(int(totals["n"]), 1)
