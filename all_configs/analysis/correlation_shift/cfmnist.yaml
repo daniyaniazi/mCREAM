@@ -1,0 +1,40 @@
+experiment_name: correlation_shift_fixed_backbone_v1
+seed: 42
+device: cuda
+batch_size: 256
+workers: 2
+min_paired_samples: 1000
+shift:
+  kind: independence
+output_dir: table_results/correlation_shift_fixed_backbone_v1
+
+datasets:
+  FashionMNIST:
+    model_config_template: all_configs/fixed_backbone/cfmnist_concept_concept_fixcount_topology_no_side_channel_fixed_backbone/CREAM_cfmnist_concept_concept_fixcount_topology_no_side_channel_fixed_backbone_only_{variant}.yaml
+    variants:
+      - replace_000
+      - replace_020
+      - replace_050
+      - replace_080
+      - replace_100
+    concept_names:
+      - Clothes
+      - Tops
+      - Bottoms
+      - Dresses
+      - Outers
+      - Goods
+      - Accessories
+      - Shoes
+      - Summer
+      - Winter
+      - Mild Seasons
+    pairs:
+      - key: goods_shoes
+        proxy: Goods
+        target: Shoes
+        seed_offset: 23
+      - key: outers_winter
+        proxy: Outers
+        target: Winter
+        seed_offset: 29

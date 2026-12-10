@@ -1,0 +1,36 @@
+experiment_name: correlation_shift_fixed_backbone_v1
+seed: 42
+device: cuda
+batch_size: 256
+workers: 2
+min_paired_samples: 1000
+shift:
+  kind: independence
+output_dir: table_results/correlation_shift_fixed_backbone_v1
+
+datasets:
+  CelebA:
+    model_config_template: all_configs/fixed_backbone/celeba_concept_concept_fixcount_topology_no_side_channel_fixed_backbone/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_fixed_backbone_only_{variant}.yaml
+    variants:
+      - replace_000
+      - replace_020
+      - replace_050
+      - replace_080
+      - replace_100
+    concept_names:
+      - Arched_Eyebrows
+      - Bags_Under_Eyes
+      - Double_Chin
+      - High_Cheekbones
+      - Mouth_Slightly_Open
+      - Narrow_Eyes
+      - Rosy_Cheeks
+    pairs:
+      - key: high_cheekbones_mouth_slightly_open
+        proxy: High_Cheekbones
+        target: Mouth_Slightly_Open
+        seed_offset: 11
+      - key: high_cheekbones_rosy_cheeks
+        proxy: High_Cheekbones
+        target: Rosy_Cheeks
+        seed_offset: 17

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+chmod +x server_scripts/evaluate_correlation_shift/run_correlation_shift_eval.sh
+condor_submit server_scripts/evaluate_correlation_shift/correlation_shift_celeba.sub
+condor_submit server_scripts/evaluate_correlation_shift/correlation_shift_cfmnist.sub
