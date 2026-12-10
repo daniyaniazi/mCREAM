@@ -22,6 +22,7 @@ import torch
 import yaml
 from torch.utils.data import DataLoader, Subset
 
+from src.fixed_feature_cache import CachedFeatureBackbone, CachedFeatureDataModule
 from src.models import Template_CBM_MultiClass, UtoY_model
 from src.saving_intermediate_utils import save_activation_percentiles
 from src.utils import get_component_with_dicts
@@ -59,6 +60,14 @@ def build_datamodule(config: dict[str, Any], dataset_key: str, root: Path):
         )
     else:
         dm = cls(**params)
+    cache_dir = config.get("feature_cache_dir")
+    if cache_dir:
+        cache_dir = resolve(root, cache_dir)
+        missing = [name for name in ("train.pt", "test.pt") if not (cache_dir / name).is_file()]
+        if missing:
+            raise FileNotFoundError(f"Feature cache is missing {missing} under {cache_dir}")
+        # The fixed-backbone runs train and evaluate using cached features, not images.
+        dm = CachedFeatureDataModule(dm, cache_dir)
     dm.setup(stage="fit")
     dm.setup(stage="test")
     return dm
@@ -93,6 +102,14 @@ def unwrap_subset(ds):
 def concept_labels(dm, dataset_key: str, split: str, names: list[str]) -> np.ndarray:
     ds = datamodule_split_dataset(dm, split)
     base, indices = unwrap_subset(ds)
+    # Both raw concept datasets and CachedFeatureDataset expose labels as .concepts.
+    if hasattr(base, "concepts"):
+        raw = dataframe_labels(base.concepts)
+        if indices is not None:
+            raw = raw[indices]
+        elif hasattr(base, "indices"):
+            raw = raw[np.asarray(base.indices, dtype=np.int64)]
+        return (raw[:, : len(names)] > 0).astype(np.int8)
     if dataset_key == "CelebA":
         columns = [base._attr_idx_map[name] for name in names]
         raw = base.attr[:, columns]
@@ -100,13 +117,7 @@ def concept_labels(dm, dataset_key: str, split: str, names: list[str]) -> np.nda
         if indices is not None:
             raw = raw[indices]
         return (raw > 0).astype(np.int8)
-
-    # The data module calls these Fashionmnist_train/test, and the train split is
-    # a deterministic Subset; apply its indices so correlations use model train rows.
-    raw = dataframe_labels(base.concepts)
-    if indices is not None:
-        raw = raw[indices]
-    return (raw[:, : len(names)] > 0).astype(np.int8)
+    raise AttributeError(f"Cannot read concept labels from {type(base).__name__} for {dataset_key}")
 
 
 def concepts_for_model(model_config: dict[str, Any]) -> list[str]:
@@ -246,6 +257,7 @@ def find_checkpoint(config: dict[str, Any], config_path: Path, root: Path) -> Pa
 
 
 def load_model(config: dict[str, Any], config_path: Path, root: Path, device: torch.device):
+    """Rebuild models using the same cached-feature path as the prior OOD evaluator."""
     checkpoint = find_checkpoint(config, config_path, root)
     dag = pd.read_csv(resolve(root, config["paths"]["DAG_file"]), index_col=0)
     causal_graph = torch.tensor(dag.to_numpy(dtype=bool), dtype=torch.bool)
@@ -254,30 +266,46 @@ def load_model(config: dict[str, Any], config_path: Path, root: Path, device: to
         with resolve(root, config["paths"]["softmax_mask"]).open(encoding="utf-8") as f:
             softmax_mask = json.load(f)
 
-    model_class = get_component_with_dicts("model", config["model_name"])
+    if config.get("feature_cache_dir"):
+        model1 = CachedFeatureBackbone()
+    else:
+        model_class = get_component_with_dicts("model", config["model_name"])
+        backbone_path = resolve(root, config["paths"]["input_model_path"])
+        loaded_backbone = model_class.load_from_checkpoint(
+            checkpoint_path=backbone_path,
+            dataset=config["dataset_name"],
+            frozen=True,
+        )
+        model1 = loaded_backbone.concept_extractor
+
     hp2 = config["hyperparameters_model2"]
-    hp = config["hyperparameters"]
-    model1 = model_class(
-        num_classes=hp2["num_classes"],
-        learning_rate=hp.get("learning_rate", 1e-4),
-        frozen=hp.get("frozen_model1", True),
-    )
+    hp = config.get("hyperparameters", {})
     model2_kwargs = dict(**hp2, causal_graph=causal_graph)
     if softmax_mask is not None:
         model2_kwargs["mutually_exclusive_concepts"] = softmax_mask
     model2 = UtoY_model(**model2_kwargs)
-    num_hparams = {k: hp2[k] for k in (
-        "num_classes", "num_exogenous", "num_side_channel", "num_concepts", "concept_representation"
-    )}
-    model = Template_CBM_MultiClass.load_from_checkpoint(
-        checkpoint,
-        map_location=device,
-        strict=True,
-        model1=model1.concept_extractor,
-        model2=model2,
-        **num_hparams,
-        **hp,
+    model = Template_CBM_MultiClass(
+        model1, model2,
+        num_exogenous=hp2["num_exogenous"],
+        num_classes=hp2["num_classes"],
+        num_concepts=hp2["num_concepts"],
+        num_side_channel=hp2.get("num_side_channel", 0),
+        frozen_model1=True,
+        concept_representation=hp2.get("concept_representation", "logits"),
+        learning_rate=hp.get("learning_rate", 1e-4),
+        lambda_weight=hp.get("lambda_weight", 1.0),
+        u_ib_enabled=config.get("u_information_bottleneck", {}).get("enabled", False),
+        u_ib_lambda=config.get("u_information_bottleneck", {}).get("lambda_weight", 0.0),
+        u_ib_noise_std=config.get("u_information_bottleneck", {}).get("noise_std", 1.0),
     )
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    state = payload.get("state_dict", payload)
+    missing, unexpected = model.load_state_dict(state, strict=False)
+    missing_core = [key for key in missing if key.startswith(("u_to_CY.", "x_to_u."))]
+    if missing_core:
+        raise RuntimeError(f"Checkpoint {checkpoint} is missing model weights: {missing_core[:12]}")
+    if unexpected:
+        print(f"Note: ignoring {len(unexpected)} unrelated checkpoint keys for {checkpoint.name}")
     model.eval().to(device)
     return model, checkpoint
 
@@ -384,18 +412,42 @@ def main() -> None:
         pair_plans = {}
         for pair in dataset_cfg["pairs"]:
             a_idx, b_idx = concept_names.index(pair["proxy"]), concept_names.index(pair["target"])
-            tables, paired_n = make_matched_tables(
-                test_labels, a_idx, b_idx,
-                int(run_cfg["seed"]) + int(pair["seed_offset"]),
-                int(run_cfg["min_paired_samples"]),
-                str(run_cfg.get("shift", {}).get("kind", "independence")),
-            )
+            edges = edge_statuses(dataset_cfg, pair, root)
+            try:
+                tables, paired_n = make_matched_tables(
+                    test_labels, a_idx, b_idx,
+                    int(run_cfg["seed"]) + int(pair["seed_offset"]),
+                    int(run_cfg["min_paired_samples"]),
+                    str(run_cfg.get("shift", {}).get("kind", "independence")),
+                )
+            except RuntimeError as exc:
+                # Preserve the audit result and continue other pairs. If a joint
+                # label cell is absent, no subset of unchanged test examples can
+                # realize a shift requiring that cell.
+                unavailable = joint_cell_counts(test_labels, a_idx, b_idx)
+                failed_metadata = {
+                    "dataset": dataset_key, "pair": pair["key"],
+                    "proxy": pair["proxy"], "target": pair["target"],
+                    "train_correlation": float(np.corrcoef(train_labels_full[:, a_idx], train_labels_full[:, b_idx])[0, 1]),
+                    "test_correlation": float(np.corrcoef(test_labels[:, a_idx], test_labels[:, b_idx])[0, 1]),
+                    "train_n": len(train_labels_full), "test_n": len(test_labels),
+                    "paired_n": 0,
+                    "shift_kind": str(run_cfg.get("shift", {}).get("kind", "independence")),
+                    "test_n11": unavailable[(1, 1)], "test_n10": unavailable[(1, 0)],
+                    "test_n01": unavailable[(0, 1)], "test_n00": unavailable[(0, 0)],
+                    "graph_edges_json": json.dumps(edges),
+                    "status": "infeasible_from_existing_test_examples",
+                    "feasibility_error": str(exc),
+                }
+                dataset_metadata_rows.append(failed_metadata)
+                pd.DataFrame(dataset_metadata_rows).to_csv(dataset_output_dir / "pair_metadata.csv", index=False)
+                print(f"Skipping {dataset_key}/{pair['key']}: {exc}")
+                continue
             samples = {
                 name: sample_indices(test_labels, a_idx, b_idx, table,
                                      int(run_cfg["seed"]) + int(pair["seed_offset"]) + offset)
                 for (name, table), offset in zip(tables.items(), (101, 202))
             }
-            edges = edge_statuses(dataset_cfg, pair, root)
             shift_table = next(v for k, v in tables.items() if k.startswith("shift_"))
             shift_n_a1 = shift_table[(1, 1)] + shift_table[(1, 0)]
             shift_n_a0 = shift_table[(0, 1)] + shift_table[(0, 0)]
@@ -406,6 +458,8 @@ def main() -> None:
                 "test_correlation": float(np.corrcoef(test_labels[:, a_idx], test_labels[:, b_idx])[0, 1]),
                 "train_n": len(train_labels_full), "test_n": len(test_labels),
                 "paired_n": paired_n,
+                "status": "feasible",
+                "feasibility_error": "",
                 "shift_kind": str(run_cfg.get("shift", {}).get("kind", "independence")),
                 "shift_p_target_given_proxy": shift_table[(1, 1)] / max(shift_n_a1, 1),
                 "shift_p_target_given_not_proxy": shift_table[(0, 1)] / max(shift_n_a0, 1),
@@ -428,6 +482,20 @@ def main() -> None:
                 sample_rows.extend({"condition": condition, "test_index": i} for i in indices)
             pd.DataFrame(sample_rows).to_csv(pair_dir / "sample_indices.csv", index=False)
             pair_plans[pair["key"]] = (pair, samples, edges, paired_n)
+
+        if not pair_plans:
+            # Keep a readable, header-only metrics file for the results notebook.
+            metric_columns = [
+                "dataset", "pair", "proxy", "target", "variant",
+                "proxy_to_target_edge", "target_to_proxy_edge", "condition", "checkpoint",
+                "n", "task_accuracy", "concept_accuracy", "proxy_concept_accuracy",
+                "target_concept_accuracy", "proxy_intervention_task_accuracy",
+                "target_intervention_task_accuracy", "pair_intervention_task_accuracy",
+                "proxy_intervention_delta", "target_intervention_delta", "pair_intervention_delta",
+            ]
+            pd.DataFrame(columns=metric_columns).to_csv(dataset_output_dir / "metrics.csv", index=False)
+            print(f"No feasible paired shift for {dataset_key}; see pair_metadata.csv")
+            continue
 
         for variant in dataset_cfg["variants"]:
             config_path = resolve(root, dataset_cfg["model_config_template"].format(variant=variant))
