@@ -64,17 +64,48 @@ def build_datamodule(config: dict[str, Any], dataset_key: str, root: Path):
     return dm
 
 
+def datamodule_split_dataset(dm, split: str):
+    """Return the actual split dataset across the repo's dataset-module APIs."""
+    candidates = (
+        ("train_dataset", "Fashionmnist_train", "FashionMNIST_train")
+        if split == "train" else
+        ("test_data", "Fashionmnist_test", "FashionMNIST_test")
+    )
+    for attribute in candidates:
+        if hasattr(dm, attribute):
+            return getattr(dm, attribute)
+    raise AttributeError(
+        f"{type(dm).__name__} has no {split} dataset; checked {candidates}. "
+        "Ensure setup(stage='fit'/'test') ran successfully."
+    )
+
+
+def unwrap_subset(ds):
+    """Unwrap nested Subsets and return the base dataset plus composed row indices."""
+    indices = None
+    while isinstance(ds, Subset):
+        local = np.asarray(ds.indices, dtype=np.int64)
+        indices = local if indices is None else local[indices]
+        ds = ds.dataset
+    return ds, indices
+
+
 def concept_labels(dm, dataset_key: str, split: str, names: list[str]) -> np.ndarray:
-    ds = dm.train_dataset if split == "train" else dm.test_data
+    ds = datamodule_split_dataset(dm, split)
+    base, indices = unwrap_subset(ds)
     if dataset_key == "CelebA":
-        columns = [ds._attr_idx_map[name] for name in names]
-        raw = ds.attr[:, columns]
+        columns = [base._attr_idx_map[name] for name in names]
+        raw = base.attr[:, columns]
         raw = raw.detach().cpu().numpy() if isinstance(raw, torch.Tensor) else np.asarray(raw)
+        if indices is not None:
+            raw = raw[indices]
         return (raw > 0).astype(np.int8)
 
-    # ConceptFashionMNISTDataset exposes the saved concept tensor in dataset order.
-    base = ds.dataset if isinstance(ds, Subset) else ds
+    # The data module calls these Fashionmnist_train/test, and the train split is
+    # a deterministic Subset; apply its indices so correlations use model train rows.
     raw = dataframe_labels(base.concepts)
+    if indices is not None:
+        raw = raw[indices]
     return (raw[:, : len(names)] > 0).astype(np.int8)
 
 
