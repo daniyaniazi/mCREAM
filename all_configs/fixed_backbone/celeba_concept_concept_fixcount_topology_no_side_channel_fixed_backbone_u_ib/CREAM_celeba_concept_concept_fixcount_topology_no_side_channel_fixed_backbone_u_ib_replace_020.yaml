@@ -58,8 +58,8 @@ sanity_check:
   cached_backbone_features: ./data/fixed_u2u_feature_cache/celeba
 feature_cache_dir: ./data/fixed_u2u_feature_cache/celeba
 
-# Optional conditional information bottleneck: E[KL(q(U_k|X) || r(U_k|C_k))].
-u_information_bottleneck:
+# Optional graph-aware conditional HSIC penalty on forbidden U-to-concept pairs.
+off_graph_hsic:
   enabled: true
   lambda_weight: 0.001
-  noise_std: 1.0
+  ridge: 0.001

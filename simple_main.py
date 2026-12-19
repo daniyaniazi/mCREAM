@@ -445,9 +445,9 @@ def my_main(config_path: Path) -> None:
                     model2,
                     **num_hyperparameters,
                     **hyperparams,
-                    u_ib_enabled=config.get("u_information_bottleneck", {}).get("enabled", False),
-                    u_ib_lambda=config.get("u_information_bottleneck", {}).get("lambda_weight", 0.0),
-                    u_ib_noise_std=config.get("u_information_bottleneck", {}).get("noise_std", 1.0),
+                    off_graph_hsic_enabled=config.get("off_graph_hsic", {}).get("enabled", False),
+                    off_graph_hsic_lambda=config.get("off_graph_hsic", {}).get("lambda_weight", 0.0),
+                    off_graph_hsic_ridge=config.get("off_graph_hsic", {}).get("ridge", 1e-3),
                 )
 
         # training time

@@ -294,9 +294,9 @@ def load_model(config: dict[str, Any], config_path: Path, root: Path, device: to
         concept_representation=hp2.get("concept_representation", "logits"),
         learning_rate=hp.get("learning_rate", 1e-4),
         lambda_weight=hp.get("lambda_weight", 1.0),
-        u_ib_enabled=config.get("u_information_bottleneck", {}).get("enabled", False),
-        u_ib_lambda=config.get("u_information_bottleneck", {}).get("lambda_weight", 0.0),
-        u_ib_noise_std=config.get("u_information_bottleneck", {}).get("noise_std", 1.0),
+        off_graph_hsic_enabled=config.get("off_graph_hsic", {}).get("enabled", False),
+        off_graph_hsic_lambda=config.get("off_graph_hsic", {}).get("lambda_weight", 0.0),
+        off_graph_hsic_ridge=config.get("off_graph_hsic", {}).get("ridge", 1e-3),
     )
     payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
     state = payload.get("state_dict", payload)

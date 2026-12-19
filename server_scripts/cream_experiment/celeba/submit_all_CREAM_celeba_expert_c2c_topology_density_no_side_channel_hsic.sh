@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bash server_scripts/cream_experiment/celeba/concept_concept_fixcount_topology_no_side_channel_hsic/submit_all_CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_hsic.sh
+bash server_scripts/cream_experiment/celeba/concept_concept_density_no_side_channel_hsic/submit_all_CREAM_celeba_concept_concept_density_no_side_channel_hsic.sh

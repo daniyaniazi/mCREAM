@@ -231,9 +231,9 @@ class Template_CBM_MultiClass(pl.LightningModule):
         lambda_weight: float = 0.01,
         frozen_model1: bool = True,
         concept_representation: str = "logits",
-        u_ib_enabled: bool = False,
-        u_ib_lambda: float = 0.0,
-        u_ib_noise_std: float = 1.0,
+        off_graph_hsic_enabled: bool = False,
+        off_graph_hsic_lambda: float = 0.0,
+        off_graph_hsic_ridge: float = 1e-3,
         # lambda_decay: Optional[float] = None,
     ):
         super().__init__()
@@ -283,23 +283,18 @@ class Template_CBM_MultiClass(pl.LightningModule):
         self.num_concepts = num_concepts
         self.lambda_weight = lambda_weight  # lambda = λ
         self.num_side_channel = num_side_channel
-        self.u_ib_enabled = bool(u_ib_enabled)
-        self.u_ib_lambda = float(u_ib_lambda)
-        self.u_ib_noise_std = float(u_ib_noise_std)
-        self._last_u_ib_mean: Optional[Tensor] = None
-        self._current_u_ib_loss: Optional[Tensor] = None
-        if self.u_ib_enabled:
-            if self.u_ib_lambda < 0:
-                raise ValueError("u_ib_lambda must be non-negative")
-            if self.u_ib_noise_std <= 0:
-                raise ValueError("u_ib_noise_std must be positive when U information bottleneck is enabled")
+        self.off_graph_hsic_enabled = bool(off_graph_hsic_enabled)
+        self.off_graph_hsic_lambda = float(off_graph_hsic_lambda)
+        self.off_graph_hsic_ridge = float(off_graph_hsic_ridge)
+        self._last_hsic_u: Optional[Tensor] = None
+        self._current_hsic_loss: Optional[Tensor] = None
+        if self.off_graph_hsic_enabled:
+            if self.off_graph_hsic_lambda < 0 or self.off_graph_hsic_ridge <= 0:
+                raise ValueError("off-graph HSIC lambda must be non-negative and ridge must be positive")
             n_u_concept = self.u_to_CY.num_exogenous - self.u_to_CY.num_side_channel
             if n_u_concept % self.num_concepts:
-                raise ValueError("Concept U width must be divisible by num_concepts for U information bottleneck")
-            self.u_ib_group_width = n_u_concept // self.num_concepts
-            # r_psi(U_k | C_k): one diagonal Gaussian prior for each binary label.
-            self.u_ib_prior_mean = nn.Parameter(torch.zeros(self.num_concepts, 2, self.u_ib_group_width))
-            self.u_ib_prior_logvar = nn.Parameter(torch.zeros(self.num_concepts, 2, self.u_ib_group_width))
+                raise ValueError("Concept U width must be divisible by num_concepts for off-graph HSIC")
+            self.hsic_group_width = n_u_concept // self.num_concepts
 
         # USED FOR INTERVENTIONS
         self.interventions = False
@@ -337,17 +332,10 @@ class Template_CBM_MultiClass(pl.LightningModule):
     def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
         # calculate concepts
         exogenous_variables = self.x_to_u(x)  # also contains side-channel!
-        self._last_u_ib_mean = None
-        if self.u_ib_enabled:
+        self._last_hsic_u = None
+        if self.off_graph_hsic_enabled:
             n_u_concept = self.u_to_CY.num_exogenous - self.u_to_CY.num_side_channel
-            self._last_u_ib_mean = exogenous_variables[:, :n_u_concept]
-            if self.training:
-                grouped_u = self._last_u_ib_mean.reshape(-1, self.num_concepts, self.u_ib_group_width)
-                noisy_u = grouped_u + self.u_ib_noise_std * torch.randn_like(grouped_u)
-                exogenous_variables = torch.cat(
-                    [noisy_u.reshape(len(noisy_u), n_u_concept), exogenous_variables[:, n_u_concept:]],
-                    dim=1,
-                )
+            self._last_hsic_u = exogenous_variables[:, :n_u_concept]
 
         # calculate task
         y, c = self.u_to_CY(exogenous_variables)
@@ -380,8 +368,8 @@ class Template_CBM_MultiClass(pl.LightningModule):
             },
             prog_bar=True,
         )
-        if self.u_ib_enabled:
-            self.log("train_u_ib_loss", self._current_u_ib_loss, prog_bar=False)
+        if self.off_graph_hsic_enabled:
+            self.log("train_off_graph_hsic_loss", self._current_hsic_loss, prog_bar=False)
 
         return total_loss
 
@@ -410,8 +398,8 @@ class Template_CBM_MultiClass(pl.LightningModule):
             },
             prog_bar=True,
         )
-        if self.u_ib_enabled:
-            self.log("val_u_ib_loss", self._current_u_ib_loss, prog_bar=False)
+        if self.off_graph_hsic_enabled:
+            self.log("val_off_graph_hsic_loss", self._current_hsic_loss, prog_bar=False)
         self._log_per_concept_accuracy("val", concept_preds, batch[1])
 
         return task_preds, concept_preds
@@ -443,8 +431,8 @@ class Template_CBM_MultiClass(pl.LightningModule):
             },
             prog_bar=True,
         )
-        if self.u_ib_enabled:
-            self.log("test_u_ib_loss", self._current_u_ib_loss, prog_bar=False)
+        if self.off_graph_hsic_enabled:
+            self.log("test_off_graph_hsic_loss", self._current_hsic_loss, prog_bar=False)
         self._log_per_concept_accuracy("test", concept_preds, batch[1])
 
         return task_preds, concept_preds
@@ -556,7 +544,7 @@ class Template_CBM_MultiClass(pl.LightningModule):
         """convenience function since train/valid/test steps are similar.
         Source: https://docs.wandb.ai/guides/integrations/lightning#log-metrics"""
         x, target_concepts, y = batch
-        self._last_u_ib_mean = None
+        self._last_hsic_u = None
 
         if self.interventions is True:
             task_logits, concept_output = self.forward_with_interventions_cbm(
@@ -576,34 +564,70 @@ class Template_CBM_MultiClass(pl.LightningModule):
             num_classes=self.num_classes,
             lambda_weight=self.lambda_weight,
         )
-        if self.u_ib_enabled and self._last_u_ib_mean is not None:
-            u_ib_loss = self._conditional_u_information_loss(
-                self._last_u_ib_mean, target_concepts
-            )
+        if self.off_graph_hsic_enabled and self._last_hsic_u is not None:
+            hsic_loss = self._off_graph_conditional_hsic(self._last_hsic_u, target_concepts)
         else:
-            u_ib_loss = losses[0].new_zeros(())
-        self._current_u_ib_loss = u_ib_loss
-        if self.u_ib_enabled:
-            total_loss = losses[6] + self.u_ib_lambda * u_ib_loss
+            hsic_loss = losses[0].new_zeros(())
+        self._current_hsic_loss = hsic_loss
+        if self.off_graph_hsic_enabled:
+            total_loss = losses[6] + self.off_graph_hsic_lambda * hsic_loss
             task_loss_percentile = losses[3] / total_loss.clamp_min(1e-12) * 100
             losses = (*losses[:6], total_loss, task_loss_percentile)
         return losses
 
-    def _conditional_u_information_loss(self, u_mean: Tensor, concepts: Tensor) -> Tensor:
-        """Variational upper bound on sum_k I(X; U_k | C_k), in nats."""
-        grouped_u = u_mean.reshape(-1, self.num_concepts, self.u_ib_group_width)
-        labels = (concepts.to(device=u_mean.device) > 0.5).long()
-        group_ids = torch.arange(self.num_concepts, device=u_mean.device).unsqueeze(0)
-        prior_mean = self.u_ib_prior_mean[group_ids, labels]
-        prior_logvar = self.u_ib_prior_logvar[group_ids, labels].clamp(-8.0, 8.0)
-        q_logvar = 2.0 * torch.log(u_mean.new_tensor(self.u_ib_noise_std))
-        q_var = self.u_ib_noise_std ** 2
-        kl = 0.5 * (
-            prior_logvar - q_logvar
-            + (q_var + (grouped_u - prior_mean).pow(2)) * torch.exp(-prior_logvar)
-            - 1.0
-        )
-        return kl.sum(dim=-1).sum(dim=-1).mean()
+    @staticmethod
+    def _rbf_kernel(values: Tensor) -> Tensor:
+        values = values.reshape(values.shape[0], -1)
+        distances = torch.cdist(values, values).pow(2)
+        positive = distances.detach()[distances.detach() > 0]
+        bandwidth = positive.median() if positive.numel() else distances.new_tensor(1.0)
+        return torch.exp(-distances / (2.0 * bandwidth.clamp_min(1e-6)))
+
+    def _off_graph_conditional_hsic(self, u: Tensor, concepts: Tensor) -> Tensor:
+        """Ridge-residualized kernel dependence of each U group on forbidden labels."""
+        batch_size = u.shape[0]
+        if batch_size < 3:
+            return u.new_zeros(())
+        grouped_u = u.reshape(batch_size, self.num_concepts, self.hsic_group_width)
+        graph = getattr(self.u_to_CY, "causal_graph", None)
+        graph_nodes = list(graph.nodes) if graph is not None and hasattr(graph, "nodes") else []
+        losses = []
+        eye = torch.eye(batch_size, device=u.device, dtype=u.dtype)
+        centering = eye - torch.ones_like(eye) / batch_size
+        labels = concepts.to(device=u.device, dtype=u.dtype)
+        for source in range(self.num_concepts):
+            allowed = {source}
+            if graph is not None:
+                try:
+                    if isinstance(graph, Tensor):
+                        graph_tensor = graph.to(device=u.device, dtype=torch.bool)
+                        # CREAM DAG CSVs use target rows and source columns.
+                        allowed.update(torch.where(graph_tensor[:, source])[0].tolist())
+                    elif hasattr(graph, "successors"):
+                        source_node = graph_nodes[source] if len(graph_nodes) == self.num_concepts else source
+                        successors = graph.successors(source_node)
+                        allowed.update(
+                            graph_nodes.index(node) if node in graph_nodes else node
+                            for node in successors
+                        )
+                except (KeyError, TypeError, IndexError):
+                    pass
+            allowed_idx = sorted(i for i in allowed if isinstance(i, int) and 0 <= i < self.num_concepts)
+            forbidden_idx = [i for i in range(self.num_concepts) if i not in allowed_idx]
+            if not forbidden_idx:
+                continue
+            ku = centering @ self._rbf_kernel(grouped_u[:, source]) @ centering
+            if allowed_idx:
+                ka = centering @ self._rbf_kernel(labels[:, allowed_idx]) @ centering
+                residual = eye - ka @ torch.linalg.solve(ka + self.off_graph_hsic_ridge * eye, eye)
+            else:
+                residual = eye
+            residual_u = residual @ ku @ residual
+            for target in forbidden_idx:
+                kc = centering @ self._rbf_kernel(labels[:, target:target + 1]) @ centering
+                residual_c = residual @ kc @ residual
+                losses.append(torch.trace(residual_u @ residual_c) / ((batch_size - 1) ** 2))
+        return torch.stack(losses).mean() if losses else u.new_zeros(())
 
     def _log_per_concept_accuracy(
         self, stage: str, concept_preds: Tensor, target_concepts: Tensor
