@@ -1,6 +1,6 @@
 mode: train_cbm
 seed: 42
-experiment_name: CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00015
+experiment_name: CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00015
 dataset_name: CelebA
 dataset_params:
   batch_size: 256
@@ -54,5 +54,5 @@ sanity_check:
 
 off_graph_hsic:
   enabled: true
-  lambda_weight: 0.001
+  lambda_weight: 10.0
   ridge: 0.001

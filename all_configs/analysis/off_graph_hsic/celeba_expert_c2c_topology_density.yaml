@@ -1,6 +1,6 @@
 dataset: CelebA
 device: cuda
-output_dir: experiments/off_graph_hsic/celeba_expert_c2c_topology_density
+output_dir: experiments/off_graph_hsic/celeba_expert_c2c_topology_density_lambda10
 models:
   - name: density_c2c_edges_00005_baseline
     regularized: false
@@ -15,7 +15,7 @@ models:
     density: 0.102040816327
     edge_count: 5
     config: all_configs/sanity_checks/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_c2c_edges_00005_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00005/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00005/lightning_logs/version_*/checkpoints/*.ckpt
   - name: density_c2c_edges_00008_baseline
     regularized: false
     family: density
@@ -29,7 +29,7 @@ models:
     density: 0.163265306122
     edge_count: 8
     config: all_configs/sanity_checks/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_c2c_edges_00008_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00008/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00008/lightning_logs/version_*/checkpoints/*.ckpt
   - name: density_c2c_edges_00010_baseline
     regularized: false
     family: density
@@ -43,7 +43,7 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_c2c_edges_00010_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00010/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00010/lightning_logs/version_*/checkpoints/*.ckpt
   - name: density_c2c_edges_00012_baseline
     regularized: false
     family: density
@@ -57,7 +57,7 @@ models:
     density: 0.244897959184
     edge_count: 12
     config: all_configs/sanity_checks/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_c2c_edges_00012_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00012/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00012/lightning_logs/version_*/checkpoints/*.ckpt
   - name: density_c2c_edges_00015_baseline
     regularized: false
     family: density
@@ -71,7 +71,7 @@ models:
     density: 0.306122448980
     edge_count: 15
     config: all_configs/sanity_checks/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_c2c_edges_00015_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic/c2c_edges_00015/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_density_no_side_channel_hsic/CREAM_celeba_concept_concept_density_no_side_channel_off_graph_hsic_lambda10/c2c_edges_00015/lightning_logs/version_*/checkpoints/*.ckpt
   - name: topology_replace_000_baseline
     regularized: false
     family: topology
@@ -85,7 +85,7 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_replace_000_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic/replace_000/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic_lambda10/replace_000/lightning_logs/version_*/checkpoints/*.ckpt
   - name: topology_replace_020_baseline
     regularized: false
     family: topology
@@ -99,7 +99,7 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_replace_020_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic/replace_020/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic_lambda10/replace_020/lightning_logs/version_*/checkpoints/*.ckpt
   - name: topology_replace_050_baseline
     regularized: false
     family: topology
@@ -113,7 +113,7 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_replace_050_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic/replace_050/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic_lambda10/replace_050/lightning_logs/version_*/checkpoints/*.ckpt
   - name: topology_replace_080_baseline
     regularized: false
     family: topology
@@ -127,7 +127,7 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_replace_080_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic/replace_080/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic_lambda10/replace_080/lightning_logs/version_*/checkpoints/*.ckpt
   - name: topology_replace_100_baseline
     regularized: false
     family: topology
@@ -141,4 +141,4 @@ models:
     density: 0.204081632653
     edge_count: 10
     config: all_configs/sanity_checks/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_replace_100_off_graph_hsic.yaml
-    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic/replace_100/lightning_logs/version_*/checkpoints/*.ckpt
+    checkpoint_glob: experiments/CelebA/train_cbm/Standard_CelebA/celeba_concept_concept_fixcount_topology_no_side_channel_hsic/CREAM_celeba_concept_concept_fixcount_topology_no_side_channel_off_graph_hsic_lambda10/replace_100/lightning_logs/version_*/checkpoints/*.ckpt
