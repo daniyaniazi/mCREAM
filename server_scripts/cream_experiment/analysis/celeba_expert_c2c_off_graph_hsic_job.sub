@@ -1,0 +1,15 @@
+universe                = docker
+docker_image            = pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime
+initialdir              = /home/dani00003/mCREAM
+executable              = /home/dani00003/mCREAM/server_scripts/cream_experiment/analysis/run_celeba_expert_c2c_off_graph_hsic.sh
+
+output                  = /home/dani00003/mCREAM/logs/celeba_expert_c2c_off_graph_hsic.$(ClusterId).$(ProcId).out
+error                   = /home/dani00003/mCREAM/logs/celeba_expert_c2c_off_graph_hsic.$(ClusterId).$(ProcId).err
+log                     = /home/dani00003/mCREAM/logs/celeba_expert_c2c_off_graph_hsic.$(ClusterId).log
+
+request_GPUs            = 1
+request_CPUs            = 8
+request_memory          = 32G
+requirements            = UidDomain == "cs.uni-saarland.de"
++WantGPUHomeMounted     = true
+queue 1

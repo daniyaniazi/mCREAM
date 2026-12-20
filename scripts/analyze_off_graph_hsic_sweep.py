@@ -84,12 +84,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True, help="Sweep manifest YAML")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--device", default=None, help="Override manifest device, e.g. cpu on a login node")
     args = parser.parse_args()
     root = args.root.resolve()
     manifest = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     out = resolve_path(manifest["output_dir"], root)
     out.mkdir(parents=True, exist_ok=True)
-    device = torch.device(manifest.get("device", "cuda" if torch.cuda.is_available() else "cpu"))
+    device = torch.device(args.device or manifest.get("device", "cuda" if torch.cuda.is_available() else "cpu"))
     specs = manifest["models"]
     configs = [read_config(resolve_path(s["config"], root)) for s in specs]
     dataset = build_dataset(configs[0], root)
