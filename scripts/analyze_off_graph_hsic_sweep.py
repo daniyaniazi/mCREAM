@@ -136,6 +136,7 @@ def main() -> None:
                         "test_task_accuracy": task_acc,
                         "mean_forbidden_conditional_hsic": float(np.nanmean(forbidden_vals)) if len(forbidden_vals) else np.nan,
                         "max_forbidden_conditional_hsic": float(np.nanmax(forbidden_vals)) if len(forbidden_vals) else np.nan,
+                        "lambda_weight": float(cfg.get("off_graph_hsic", {}).get("lambda_weight", 0.0)),
                         "ridge": ridge})
         print(f"Saved {spec['name']} leakage matrix from {checkpoint}")
         del model
